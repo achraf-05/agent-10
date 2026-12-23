@@ -6,6 +6,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # Les types Node suivent la version de Node ciblée (.nvmrc = 24), pas la dernière.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # Regroupe les mises à jour mineures pour éviter une PR par paquet.
       minor-and-patch:
