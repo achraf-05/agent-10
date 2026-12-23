@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Un seul run par branche : un nouveau push annule le précédent.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint · Types · Tests · Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: agent10
+          POSTGRES_PASSWORD: agent10
+          POSTGRES_DB: agent10
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agent10 -d agent10"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Valeurs factices : la CI n'a besoin d'aucun vrai secret.
+      DATABASE_URL: postgresql://agent10:agent10@localhost:5432/agent10
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0000
+      BETTER_AUTH_URL: http://localhost:3000
+      ALLOWED_EMAILS: ci@example.com
+      GOOGLE_CLIENT_ID: ci-placeholder
+      GOOGLE_CLIENT_SECRET: ci-placeholder
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Types
+        run: pnpm typecheck
+
+      - name: Tests unitaires
+        run: pnpm test
+
+      - name: Migrations sur une base vierge
+        run: pnpm db:deploy
+
+      - name: Build
+        run: pnpm build
