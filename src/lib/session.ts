@@ -12,3 +12,9 @@ export async function requireSession() {
   if (!session) redirect("/login");
   return session;
 }
+
+/** Identifiant du propriétaire connecté : à utiliser dans chaque lecture et chaque action. */
+export async function requireUserId(): Promise<string> {
+  const { user } = await requireSession();
+  return user.id;
+}

@@ -12,5 +12,6 @@ Une ADR n'est jamais réécrite : si une décision change, une nouvelle ADR la r
 | [0005](0005-agent-claude-ai-sdk.md)         | Agent : Claude via AI SDK, boucle d'agent maison       | Acceptée |
 | [0006](0006-jobs-planifies-inngest.md)      | Automatisations planifiées avec Inngest                | Proposée |
 | [0007](0007-ci-cd-github-actions-vercel.md) | CI/CD : GitHub Actions + intégration Git de Vercel     | Acceptée |
+| [0008](0008-modele-donnees-life-os.md)      | Modèle de données de la phase 1 (« Life OS »)          | Acceptée |
 
 Modèle : copier une ADR existante, incrémenter le numéro.

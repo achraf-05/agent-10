@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
 export function SignOutButton() {
@@ -14,8 +13,12 @@ export function SignOutButton() {
   }
 
   return (
-    <Button variant="outline" onClick={signOut}>
+    <button
+      type="button"
+      onClick={signOut}
+      className="text-fg-muted hover:text-fg min-h-11 cursor-pointer rounded-xl px-3 text-left text-sm"
+    >
       Se déconnecter
-    </Button>
+    </button>
   );
 }
