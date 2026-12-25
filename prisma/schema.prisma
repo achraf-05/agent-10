@@ -1,6 +1,6 @@
-// Schéma Prisma — Personal AI Agent
-// Phase 0 : uniquement les tables d'authentification (Better Auth).
-// Les tables métier (candidatures, tâches, mémoire de l'agent…) arrivent en phase 1.
+// Schéma Prisma — Agent 10
+// Authentification (Better Auth) + modèle métier « Life OS » de la phase 1 (ADR 0008).
+// Toutes les tables métier portent userId : chaque requête est filtrée par propriétaire.
 
 generator client {
   provider = "prisma-client"
@@ -21,6 +21,17 @@ model User {
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
+
+  tasks         Task[]
+  dayCheckins   DayCheckin[]
+  growthEntries GrowthEntry[]
+  milestones    Milestone[]
+  careerGoals   CareerGoal[]
+  companies     Company[]
+  contacts      Contact[]
+  applications  Application[]
+  skills        Skill[]
+  ideas         Idea[]
 
   @@map("user")
 }
@@ -70,4 +81,369 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+// ───────────────────────── Tronc commun ─────────────────────────
+
+enum Territory {
+  CANDIDATURE
+  PROJET
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+}
+
+enum Actor {
+  USER
+  AGENT
+}
+
+enum CheckinStatus {
+  AVAILABLE
+  LATER
+  OFF
+}
+
+enum GrowthKind {
+  STRENGTH
+  NEXT_CAP
+}
+
+/// Une action. Avec plannedFor + planRank, c'est l'un des 3 pas du jour.
+model Task {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  territory     Territory
+  title         String
+  status        TaskStatus   @default(TODO)
+  plannedFor    DateTime?    @db.Date
+  planRank      Int?
+  rationale     String?
+  estimateMin   Int?
+  doneAt        DateTime?
+  source        Actor        @default(USER)
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  ideaId        String?
+  idea          Idea?        @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([userId, plannedFor])
+  @@index([userId, doneAt])
+  @@map("task")
+}
+
+/// Réponse au check-in du matin (une par jour).
+model DayCheckin {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime      @db.Date
+  status    CheckinStatus
+  startsAt  String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([userId, date])
+  @@map("day_checkin")
+}
+
+/// Évolution personnelle : force acquise ou prochain cap.
+model GrowthEntry {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      GrowthKind
+  content   String
+  reachedAt DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([userId, kind])
+  @@map("growth_entry")
+}
+
+/// Paliers des deux sentiers de l'accueil.
+model Milestone {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  territory Territory
+  title     String
+  dueDate   DateTime? @db.Date
+  doneAt    DateTime?
+  order     Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  @@index([userId, territory])
+  @@map("milestone")
+}
+
+// ───────────────────────── Candidature ─────────────────────────
+
+enum GoalStatus {
+  ACTIVE
+  PAUSED
+  REACHED
+}
+
+enum ApplicationStage {
+  SPOTTED
+  APPLIED
+  FOLLOWED_UP
+  INTERVIEW
+  OFFER
+}
+
+enum ApplicationOutcome {
+  ACTIVE
+  REJECTED
+  WITHDRAWN
+  HIRED
+}
+
+enum ApplicationEventType {
+  SPOTTED
+  APPLIED
+  FOLLOWED_UP
+  REPLY
+  INTERVIEW
+  OFFER
+  REJECTED
+  WITHDRAWN
+  NOTE
+}
+
+enum InterviewKind {
+  RH
+  TECH
+  CASE
+  FINAL
+}
+
+/// Un objectif professionnel : une piste du parcours.
+model CareerGoal {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  isPrimary    Boolean       @default(false)
+  status       GoalStatus    @default(ACTIVE)
+  order        Int           @default(0)
+  applications Application[]
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@map("career_goal")
+}
+
+model Company {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  website      String?
+  notes        String?
+  contacts     Contact[]
+  applications Application[]
+  createdAt    DateTime      @default(now())
+
+  @@unique([userId, name])
+  @@map("company")
+}
+
+model Contact {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  role         String?
+  email        String?
+  linkedin     String?
+  applications Application[]
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@map("contact")
+}
+
+/// Une candidature : un jeton sur la piste de son objectif.
+model Application {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goalId         String
+  goal           CareerGoal         @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  companyId      String
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId      String?
+  contact        Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  title          String
+  url            String?
+  source         String?
+  stage          ApplicationStage   @default(SPOTTED)
+  outcome        ApplicationOutcome @default(ACTIVE)
+  appliedAt      DateTime?
+  nextFollowUpAt DateTime?          @db.Date
+  events         ApplicationEvent[]
+  interviews     Interview[]
+  skills         ApplicationSkill[]
+  tasks          Task[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([userId, goalId])
+  @@map("application")
+}
+
+/// Historique daté : on ajoute, on n'écrase pas.
+model ApplicationEvent {
+  id            String               @id @default(cuid())
+  applicationId String
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  type          ApplicationEventType
+  occurredAt    DateTime             @default(now())
+  summary       String?
+
+  @@index([applicationId, occurredAt])
+  @@map("application_event")
+}
+
+model Interview {
+  id            String        @id @default(cuid())
+  applicationId String
+  application   Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  scheduledAt   DateTime
+  kind          InterviewKind
+  prepSheet     String?
+  simulatedAt   DateTime?
+  debrief       String?
+  createdAt     DateTime      @default(now())
+
+  @@index([applicationId])
+  @@map("interview")
+}
+
+model Skill {
+  id           String             @id @default(cuid())
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  level        Int                @default(1)
+  target       Int                @default(3)
+  applications ApplicationSkill[]
+
+  @@unique([userId, name])
+  @@map("skill")
+}
+
+/// Compétences demandées par une offre.
+model ApplicationSkill {
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  skillId       String
+  skill         Skill       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, skillId])
+  @@map("application_skill")
+}
+
+// ───────────────────────── Projet ─────────────────────────
+
+enum IdeaRing {
+  INTUITION
+  PROBLEM_CONFIRMED
+  WILLING_TO_PAY
+  PRODUCT
+}
+
+enum IdeaStatus {
+  SHELF
+  ACTIVE
+  DROPPED
+}
+
+enum EvidenceKind {
+  INTERVIEW
+  PREORDER
+  PAYMENT
+  USAGE
+  RESEARCH
+}
+
+enum EvidenceSignal {
+  CONFIRMED
+  MIXED
+  AGAINST
+}
+
+/// Une idée : sur l'étagère ou en culture. L'anneau ne change qu'après confirmation.
+model Idea {
+  id            String          @id @default(cuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  hypothesis    String
+  target        String?
+  ring          IdeaRing        @default(INTUITION)
+  status        IdeaStatus      @default(SHELF)
+  droppedReason String?
+  evidence      Evidence[]
+  experiments   Experiment[]
+  metrics       ProductMetric[]
+  tasks         Task[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([userId, status])
+  @@map("idea")
+}
+
+/// Une preuve apportée par une vraie personne (ou une recherche).
+model Evidence {
+  id          String         @id @default(cuid())
+  ideaId      String
+  idea        Idea           @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  kind        EvidenceKind
+  signal      EvidenceSignal
+  personLabel String?
+  quote       String?
+  amountCents Int?
+  occurredAt  DateTime       @default(now())
+
+  @@index([ideaId])
+  @@map("evidence")
+}
+
+model Experiment {
+  id         String    @id @default(cuid())
+  ideaId     String
+  idea       Idea      @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  hypothesis String
+  metric     String
+  target     Float
+  result     Float?
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+
+  @@index([ideaId])
+  @@map("experiment")
+}
+
+model ProductMetric {
+  id           String   @id @default(cuid())
+  ideaId       String
+  idea         Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  date         DateTime @db.Date
+  users        Int
+  revenueCents Int      @default(0)
+
+  @@unique([ideaId, date])
+  @@map("product_metric")
 }
